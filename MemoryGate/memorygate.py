@@ -68,6 +68,9 @@ class Space:
 
         if (len(self.working_memory.items()) == 0):
             return Coordinates(x=0,y=0)
+    
+        if (coordinates.x == 0 and coordinates.y == 0):
+            return coordinates
 
         # We compute based on their X - context importance, and Y - context relevance, 
         # so we assume context importance has a relationship with context relevance
@@ -82,7 +85,7 @@ class Space:
         distance = ((coordinates.x - self.memory_space[0][0]['context importance'])) + ((coordinates.y - self.memory_space[0,0]['context relevance']))
         attention_equation = similarity * distance
 
-        if (attention_equation == 0 or attention_equation == 1):
+        if (attention_equation == 0 or attention_equation == 1 or np.isnan(attention_equation)):
             
             return coordinates
 
@@ -125,7 +128,7 @@ class Space:
     def decay_current(self, decayed_attention_score: float) -> None:
 
         self.memory_space['score'][0] = decayed_attention_score
-        self.working_memory(list(self.working_memory.keys())[0]) = decayed_attention_score
+        self.working_memory[list(self.working_memory.keys())[0]].score = decayed_attention_score
 
         return
 
