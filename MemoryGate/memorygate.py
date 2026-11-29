@@ -62,7 +62,7 @@ class Space:
     def __init__(self):
         self.working_memory: dict[str, DictSpace] = {}
         self.memory_space = np.zeros((1000, 4), dtype=dt)
-        self.decay = DecayedAttention(AttnFocus=None, DecayRate=5)
+        self.decay = DecayedAttention(attention_focus=None, decay_rate=5)
 
     def compute_attention(self, coordinates: Coordinates) -> Coordinates:
 
