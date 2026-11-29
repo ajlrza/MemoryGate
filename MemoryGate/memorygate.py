@@ -84,8 +84,6 @@ class AttentionSpace:
         distance = ((attention_coords.x - self.memory_space[0][0]['context importance'])) + ((attention_coords.y - self.memory_space[0,0]['context relevance']))
         attention_equation = similarity * distance
 
-        Coords(x=0,y=0)
-
         if (attention_equation == 0):
             return attention_coords
         elif (attention_equation > 1):
@@ -102,16 +100,17 @@ class AttentionSpace:
     def add_memory(self, attention: str, attn_coords: Coords) -> None | bool:
         xy: Coords = self.compute_attention(attn_coords)
 
-        if not (isinstance(xy, str)):
-           return False
-
         self.memory_space = attn_mem_adder(
             mem_dict=self.working_memory, 
             mem_space=self.memory_space, 
             attn_coords=xy, 
-            attn=attention)
+            attn=attention
+            )
 
-        self.working_memory[f"{xy.x},{xy.y}"].Attn = attention
+        x = xy.x
+        y = xy.y
+
+        self.working_memory[f"{x},{y}"].Attn = attention
 
     def decay_current(self, decayed_attn_score: float) -> None:
 
@@ -168,9 +167,8 @@ class Gate:
     current_attention: dict[str, DictWorkingMemAttn]
     schema: dict[str, any]
     time: float
-    xy: Coords
 
-    __slots__ = ['attention', 'attention_count', 'current_attention', 'schema', 'time', 'xy']
+    __slots__ = ['attention', 'attention_count', 'current_attention', 'schema', 'time']
      
     def __init__(self):
         
@@ -178,7 +176,6 @@ class Gate:
         self.current_attention = {}
         self.attention_count = 0
         self.time = 0.0
-        self.xy = Coords(x=0, y=0)
         self.schema = {
             "type": "object",
             "properties": {
@@ -230,14 +227,13 @@ class Gate:
         '''
 
         updated_attn = orjson.loads(agent_response.choices[0].message.content)
-        
-        self.xy.x = updated_attn["x"]
-        self.xy.y = updated_attn["y"]
+
+        xy = Coords(x=updated_attn["x"], y=updated_attn["y"])
 
         if (updated_attn["attention"] == False):
             return
         
-        self.push_attention(updated_attn, self.xy)
+        self.push_attention(updated_attn, xy)
 
     def push_attention(self, attention: str, xy: Coords) -> None:
 
