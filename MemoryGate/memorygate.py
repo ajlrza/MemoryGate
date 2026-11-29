@@ -4,126 +4,118 @@ from MemoryGate.oai_template import ChatCompletion
 from dataclasses import dataclass
 
 @dataclass(slots=True)
-class Coords():
+class Coordinates():
     x: int
     y: int
 
 @dataclass(slots=True)
-class DecayedAttn():
-    AttnFocus: np.ndarray
-    DecayRate: typing.Literal[5,15]
+class DecayedAttention():
+    attention_focus: np.ndarray
+    decay_rate: typing.Literal[5,15]
 
 @dataclass(slots=True)
-class GateWorkingMem():
-    ContxtImportance: int
-    ContxtRelevance: int
-    Attn: str
-    Score: float
+class DictSpace():
+    context_importance: int
+    context_relevance: int
+    attention: str
+    score: int
 
-@dataclass(slots=True)
-class SpaceWorkingMem():
-    Attn: str
-    Score: float
+def attention_adder(
+    memory_dict: dict[str, any], 
+    memory_space: np.ndarray, 
+    coordinates: Coordinates | list[float], 
+    attention: str
+    ) -> np.ndarray:
 
-@dataclass(slots=True)
-class SpaceStoredWorkingMem():
-    Pos: Coords
-    Attn: SpaceWorkingMem
+    if (len(memory_dict.items()) > 1000):
+        return memory_space
 
-def attn_mem_adder(mem_dict: dict[str, any], mem_space: np.ndarray, attn_coords: Coords | list[float], attn: str) -> np.ndarray:
-
-    if (len(mem_dict.items()) > 1000):
-        return mem_space
-
-    x = attn_coords.x if isinstance(attn_coords, Coords) else attn_coords[0] if isinstance(attn_coords, list) else None
-    y = attn_coords.y if isinstance(attn_coords, Coords) else attn_coords[1] if isinstance(attn_coords, list) else None
+    x = coordinates.x if isinstance(coordinates, Coordinates) else coordinates[0] if isinstance(coordinates, list) else None
+    y = coordinates.y if isinstance(coordinates, Coordinates) else coordinates[1] if isinstance(coordinates, list) else None
 
     if (x == None or y == None):
-        return mem_space
+        return memory_space
 
     x_row = int(x)
     y_col = int(y)
 
-    if (x > 1000 or y > 1000 & len(mem_dict.items()) < 1000):
-        last_mem_idx = int(list(mem_dict.keys())[-1][0])
+    if (x > 1000 or y > 1000 & len(memory_dict.items()) < 1000):
+        last_mem_idx = int(list(memory_dict.keys())[-1][0])
         x_row = last_mem_idx + 1
 
-    mem_space['context importance'][x_row] = x_row
-    mem_space['context relevance'][x_row] = y_col
-    mem_space['score'][x_row] = 100
-    mem_space['attention'][x_row] = attn
+    memory_space['context importance'][x_row] = x_row
+    memory_space['context relevance'][x_row] = y_col
+    memory_space['score'][x_row] = 100
+    memory_space['attention'][x_row] = attention
 
-    return mem_space
+    return memory_space
 
 dt = np.dtype([('context importance', 'i4'), ('context relevance', 'i4'), ('score', 'f8'), ('attention', 'U10')])
 
 class Space:
-    working_memory: dict[str, SpaceWorkingMem]
+    working_memory: dict[str, DictSpace]
     memory_space: np.ndarray
-    decay: DecayedAttn
+    decay: DecayedAttention
 
     __slots__ = ['working_memory', 'memory_space', 'decay']
 
     def __init__(self):
-        self.working_memory: dict[str, SpaceWorkingMem] = {}
+        self.working_memory: dict[str, DictSpace] = {}
         self.memory_space = np.zeros((1000, 4), dtype=dt)
-        self.decay = DecayedAttn(AttnFocus=None, DecayRate=5)
+        self.decay = DecayedAttention(AttnFocus=None, DecayRate=5)
 
-    def compute_attention(self, attention_coords: Coords) -> Coords:
+    def compute_attention(self, coordinates: Coordinates) -> Coordinates:
 
         if (len(self.working_memory.items()) == 0):
-            return Coords(x=0,y=0)
+            return Coordinates(x=0,y=0)
 
         # We compute based on their X - context importance, and Y - context relevance, 
         # so we assume context importance has a relationship with context relevance
-        dot = np.dot([attention_coords.x, attention_coords.y], [self.memory_space[0,0]['context importance'], self.memory_space[0,0]['context relevance']])
-        magnitude_importance = math.sqrt((attention_coords.x ** 2) + (attention_coords.y ** 2))
+        dot = np.dot([coordinates.x, coordinates.y], [self.memory_space[0,0]['context importance'], self.memory_space[0,0]['context relevance']])
+        magnitude_importance = math.sqrt((coordinates.x ** 2) + (coordinates.y ** 2))
         magnitude_relevance = math.sqrt((self.memory_space[0,0]['context importance'] ** 2) + (self.memory_space[0,0]['context relevance'] ** 2))
         similarity = dot / (magnitude_importance * magnitude_relevance)
 
-        distance = ((attention_coords.x - self.memory_space[0][0]['context importance'])) + ((attention_coords.y - self.memory_space[0,0]['context relevance']))
+        distance = ((coordinates.x - self.memory_space[0][0]['context importance'])) + ((coordinates.y - self.memory_space[0,0]['context relevance']))
         attention_equation = similarity * distance
 
         if (attention_equation == 0):
-            return attention_coords
+            return coordinates
         elif (attention_equation > 1):
-            return Coords(
-                x=attention_coords.x - self.memory_space[0,0]['context importance'],
-                y=attention_coords.y - self.memory_space[0,0]['context relevance']
+            return Coordinates(
+                x=coordinates.x - self.memory_space[0,0]['context importance'],
+                y=coordinates.y - self.memory_space[0,0]['context relevance']
                 )
         elif (attention_equation < 1):
-            return Coords(
-                x=attention_coords.x - self.memory_space[0,0]['context importance'] - distance,
-                y=attention_coords.y - self.memory_space[0,0]['context relevance'] - distance
+            return Coordinates(
+                x=coordinates.x - self.memory_space[0,0]['context importance'] - distance,
+                y=coordinates.y - self.memory_space[0,0]['context relevance'] - distance
             )
 
-    def add_memory(self, attention: str, attn_coords: Coords) -> None | bool:
-        xy: Coords = self.compute_attention(attn_coords)
+    def add_memory(self, attention: str, coordinates: Coordinates) -> None | bool:
+        xy: Coordinates = self.compute_attention(coordinates)
 
-        self.memory_space = attn_mem_adder(
-            mem_dict=self.working_memory, 
-            mem_space=self.memory_space, 
-            attn_coords=xy, 
-            attn=attention
+        self.memory_space = attention_adder(
+            memory_dict=self.working_memory, 
+            memory_space=self.memory_space, 
+            coordinates=xy, 
+            attention=attention
             )
-
-        x = xy.x
-        y = xy.y
 
         if (f"{xy.x},{xy.y}" not in self.working_memory.keys()):
 
-            self.working_memory[f"{xy.x},{xy.y}"] = SpaceWorkingMem(
-                ContxtImportance=0,
-                ContxtRelevance=0,
-                Attn="",
-                Score=0.0
+            self.working_memory[f"{xy.x},{xy.y}"] = DictSpace(
+                context_importance=xy.x,
+                context_relevance=xy.y,
+                attention=attention,
+                score=100
             )
 
-        self.working_memory[f"{x},{y}"].Attn = attention
+        self.working_memory[f"{xy.x},{xy.y}"].attention = attention
 
-    def decay_current(self, decayed_attn_score: float) -> None:
+    def decay_current(self, decayed_attention_score: float) -> None:
 
-        self.working_memory[0, 2] = decayed_attn_score
+        self.working_memory[0, 2] = decayed_attention_score
         return
 
     def new_short_term_memory(self, attention) -> None:
@@ -139,10 +131,17 @@ class Space:
         new_memory_space[matching_mems_embeds] = self.memory_space[matching_mems_embeds]
 
         self.memory_space = new_memory_space
-        self.memory_space = attn_mem_adder(mem_dict=self.working_memory,mem_space=self.memory_space, attn_coords=[0,0], attn="")
+
+        self.memory_space = attention_adder(
+            memory_dict=self.working_memory,
+            memory_space=self.memory_space, 
+            coordinates=[0,0], 
+            attention=attention
+        )
+        
         self.working_memory.clear()
 
-    def get_curr_attn(self) -> DecayedAttn | None:
+    def get_current_attention(self) -> DecayedAttention | None:
 
         """Returns the current attention anchor and its decay rate.
 
@@ -153,19 +152,19 @@ class Space:
         if (len(self.working_memory.items()) == 0):
            return None
         
-        self.decay.AttnFocus= self.memory_space[0]
+        self.decay.attention_focus= self.memory_space[0]
 
         if len(self.working_memory.items()) > 4:
-            self.decay.DecayRate = 15.0
+            self.decay.decay_rate = 15.0
             return self.decay
             
         return self.decay
 
-    def get_mem_space_dict(self) -> dict[str, SpaceWorkingMem]:
+    def get_memory_space_dict(self) -> dict[str, DictSpace]:
         
         return self.working_memory
 
-    def get_mem_space(self) -> np.ndarray:
+    def get_memory_space(self) -> np.ndarray:
 
         return self.memory_space
 
@@ -173,16 +172,16 @@ class Gate:
 
     attention: Space
     attention_count: int
-    working_memory: dict[str, SpaceWorkingMem]
+    dict_memory: dict[str, DictSpace]
     schema: dict[str, any]
     time: float
 
-    __slots__ = ['attention', 'attention_count', 'working_memory', 'schema', 'time']
+    __slots__ = ['attention', 'attention_count', 'dict_memory', 'schema', 'time']
      
     def __init__(self):
         
         self.attention = Space()
-        self.working_memory: dict[str, GateWorkingMem] = {}
+        self.dict_memory: dict[str, DictSpace] = {}
         self.attention_count = 0
         self.time = 0.0
         self.schema = {
@@ -209,17 +208,17 @@ class Gate:
             "additionalProperties": False,
         }
 
-    def attach(self, deep_memory: bool = False) -> None | tuple[str, SpaceWorkingMem] | dict[str, SpaceWorkingMem]:
+    def attach(self, deep_memory: bool = False) -> None | tuple[str, DictSpace] | dict[str, DictSpace]:
 
         self.time: float = time.time()
-        curr_attn_anchor: dict[str, SpaceWorkingMem] = self.attention.get_mem_space_dict()
+        current_attention_anchor: dict[str, DictSpace] = self.attention.get_memory_space_dict()
 
-        if (len(curr_attn_anchor.items()) == 0):
+        if (len(current_attention_anchor.items()) == 0):
             # If none, gate object should skip adding it to the API schema.
             return None
 
         if (deep_memory):
-            return curr_attn_anchor
+            return current_attention_anchor
 
         # In other methods, computing, I would put the one with most attention score on to the first one via sorting.
         # But before all that, I'm planning to, per attention computation, the score column for each row would experience
@@ -227,7 +226,7 @@ class Gate:
 
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
-        return list(curr_attn_anchor.items())[0]
+        return list(current_attention_anchor.items())[0]
 
     def process(self, agent_response: ChatCompletion) -> None | bool:
         '''
@@ -235,23 +234,23 @@ class Gate:
             to focus on its current response, by outputting a schematic response
         '''
 
-        updated_attn = orjson.loads(agent_response.choices[0].message.content)
+        new_attention = orjson.loads(agent_response.choices[0].message.content)
 
-        xy = Coords(x=updated_attn["x"], y=updated_attn["y"])
+        xy = Coordinates(x=new_attention["x"], y=new_attention["y"])
 
-        if (updated_attn["attention"] == False):
+        if (new_attention["attention"] == False):
             return
         
-        self.push_attention(updated_attn, xy)
+        self.push_attention(new_attention, xy)
 
-    def push_attention(self, attention: str, xy: Coords) -> None:
+    def push_attention(self, attention: str, xy: Coordinates) -> None:
 
         '''
             Pushing to the attention space is what makes the LLM agent remember what to remember on,
             and rely on for context during roleplays.
         '''
 
-        curr_anchor: DecayedAttn | None = self.attention.get_curr_attn()
+        curr_anchor: DecayedAttention | None = self.attention.get_current_attention()
 
         if (curr_anchor == None):
             self.attention.add_memory(attention, xy)
@@ -259,35 +258,35 @@ class Gate:
 
         decay = False
 
-        if (curr_anchor.AttnFocus['score'][0] > 40):
+        if (curr_anchor.attention_focus['score'][0] > 40):
             decay = True
 
-        curr_attn_decay: float | None = self.attention_check(curr_anchor.AttnFocus['score'][0], self.time, curr_anchor.DecayRate) if decay else None
+        current_attention_decay: float | None = self.attention_check(curr_anchor.attention_focus['score'][0], self.time, curr_anchor.decay_rate) if decay else None
 
-        if (not isinstance(curr_attn_decay, float)):
+        if (not isinstance(current_attention_decay, float)):
             self.attention.add_memory(attention, xy)
             return
 
-        self.attention.decay_current(curr_attn_decay)
+        self.attention.decay_current(current_attention_decay)
         self.attention.add_memory(attention, xy)
 
-        if (f"{xy.x},{xy.y}" not in self.working_memory.keys()):
+        if (f"{xy.x},{xy.y}" not in self.dict_memory.keys()):
 
-            self.working_memory[f"{xy.x},{xy.y}"] = GateWorkingMem(
-                ContxtImportance=0,
-                ContxtRelevance=0,
-                Attn="",
-                Score=0.0
+            self.dict_memory[f"{xy.x},{xy.y}"] = DictSpace(
+                context_importance=xy.x,
+                context_relevance=0,
+                attention=attention,
+                score=100.0
             )
 
-        self.working_memory[f"{xy.x},{xy.y}"].ContxtImportance = xy.x
-        self.working_memory[f"{xy.x},{xy.y}"].ContxtRelevance = xy.y
-        self.working_memory[f"{xy.x},{xy.y}"].Attn = attention
+        self.dict_memory[f"{xy.x},{xy.y}"].context_importance = xy.x
+        self.dict_memory[f"{xy.x},{xy.y}"].context_relevance = xy.y
+        self.dict_memory[f"{xy.x},{xy.y}"].attention = attention
         self.attention_count += 1
 
         return
 
-    def attention_check(self, curr_attn_decay: float, last_timestamp: float, decay_rate: typing.Literal[5, 15]) -> typing.Any | float:
+    def attention_check(self, current_attention_decay: float, last_timestamp: float, decay_rate: typing.Literal[5, 15]) -> typing.Any | float:
             """
             Applies exponential decay to the working memory based on elapsed time.
             """
@@ -300,6 +299,6 @@ class Gate:
             elif (time_delta_seconds > current_time): 
                 decay_factor = np.exp(1 - decay_rate * time_delta_seconds)
     
-            decayed_curr_attn = curr_attn_decay * decay_factor
+            decayed_current_attention = current_attention_decay * decay_factor
             
-            return decayed_curr_attn
+            return decayed_current_attention
