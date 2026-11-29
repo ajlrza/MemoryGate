@@ -14,21 +14,21 @@ class DecayedAttn():
     DecayRate: typing.Literal[5,15]
 
 @dataclass(slots=True)
-class DictWorkingMemAttn():
+class GateWorkingMem():
     ContxtImportance: int
     ContxtRelevance: int
     Attn: str
     Score: float
 
 @dataclass(slots=True)
-class SpaceWorkingMemAttn():
+class SpaceWorkingMem():
     Attn: str
     Score: float
 
 @dataclass(slots=True)
 class SpaceStoredWorkingMem():
     Pos: Coords
-    Attn: SpaceWorkingMemAttn
+    Attn: SpaceWorkingMem
 
 def attn_mem_adder(mem_dict: dict[str, any], mem_space: np.ndarray, attn_coords: Coords | list[float], attn: str) -> np.ndarray:
 
@@ -58,14 +58,14 @@ def attn_mem_adder(mem_dict: dict[str, any], mem_space: np.ndarray, attn_coords:
 dt = np.dtype([('context importance', 'i4'), ('context relevance', 'i4'), ('score', 'f8'), ('attention', 'U10')])
 
 class AttentionSpace:
-    working_memory: dict[str, SpaceWorkingMemAttn]
+    working_memory: dict[str, SpaceWorkingMem]
     memory_space: np.ndarray
     decay: DecayedAttn
 
     __slots__ = ['working_memory', 'memory_space', 'decay']
 
     def __init__(self):
-        self.working_memory: dict[str, SpaceWorkingMemAttn] = {}
+        self.working_memory: dict[str, SpaceWorkingMem] = {}
         self.memory_space = np.zeros((1000, 4), dtype=dt)
         self.decay = DecayedAttn(AttnFocus=None, DecayRate=5)
 
@@ -110,6 +110,15 @@ class AttentionSpace:
         x = xy.x
         y = xy.y
 
+        if (f"{xy.x},{xy.y}" not in self.current_attention.keys()):
+
+            self.working_memory[f"{xy.x},{xy.y}"] = SpaceWorkingMem(
+                ContxtImportance=0,
+                ContxtRelevance=0,
+                Attn="",
+                Score=0.0
+            )
+
         self.working_memory[f"{x},{y}"].Attn = attention
 
     def decay_current(self, decayed_attn_score: float) -> None:
@@ -152,7 +161,7 @@ class AttentionSpace:
             
         return self.decay
 
-    def get_mem_space_dict(self) -> dict[str, SpaceWorkingMemAttn]:
+    def get_mem_space_dict(self) -> dict[str, SpaceWorkingMem]:
         
         return self.working_memory
 
@@ -164,7 +173,7 @@ class Gate:
 
     attention: AttentionSpace
     attention_count: int
-    current_attention: dict[str, DictWorkingMemAttn]
+    current_attention: dict[str, SpaceWorkingMem]
     schema: dict[str, any]
     time: float
 
@@ -173,7 +182,7 @@ class Gate:
     def __init__(self):
         
         self.attention = AttentionSpace()
-        self.current_attention = {}
+        self.current_attention: dict[str, GateWorkingMem] = {}
         self.attention_count = 0
         self.time = 0.0
         self.schema = {
@@ -200,10 +209,10 @@ class Gate:
             "additionalProperties": False,
         }
 
-    def attach(self, deep_memory: bool = False) -> None | tuple[str, SpaceWorkingMemAttn] | dict[str, SpaceWorkingMemAttn]:
+    def attach(self, deep_memory: bool = False) -> None | tuple[str, SpaceWorkingMem] | dict[str, SpaceWorkingMem]:
 
         self.time: float = time.time()
-        curr_attn_anchor: dict[str, SpaceWorkingMemAttn] = self.attention.get_mem_space_dict()
+        curr_attn_anchor: dict[str, SpaceWorkingMem] = self.attention.get_mem_space_dict()
 
         if (len(curr_attn_anchor.items()) == 0):
             # If none, gate object should skip adding it to the API schema.
@@ -264,7 +273,7 @@ class Gate:
 
         if (f"{xy.x},{xy.y}" not in self.current_attention.keys()):
 
-            self.current_attention[f"{xy.x},{xy.y}"] = DictWorkingMemAttn(
+            self.current_attention[f"{xy.x},{xy.y}"] = GateWorkingMem(
                 ContxtImportance=0,
                 ContxtRelevance=0,
                 Attn="",
