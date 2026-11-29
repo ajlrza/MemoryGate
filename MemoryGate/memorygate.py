@@ -40,8 +40,16 @@ def attention_adder(
     y_col = int(y)
 
     if (x > 1000 or y > 1000 & len(memory_dict.items()) < 1000):
-        last_mem_idx = int(list(memory_dict.keys())[-1][0])
-        x_row = last_mem_idx + 1
+
+        last_coordinates = list(memory_dict.keys())[-1]
+        last_memory_index: int = 0
+
+        if (last_coordinates[0]) == "-":
+            last_memory_index = int(last_coordinates[1])
+        else:
+            last_memory_index = int(list(memory_dict.keys())[-1][0])
+
+        x_row = last_memory_index + 1
 
     memory_space['context importance'][x_row] = x_row
     memory_space['context relevance'][x_row] = y_col
@@ -66,10 +74,7 @@ class Space:
 
     def compute_attention(self, coordinates: Coordinates) -> Coordinates:
 
-        if (len(self.working_memory.items()) == 0):
-            return Coordinates(x=0,y=0)
-    
-        if (coordinates.x == 0 and coordinates.y == 0):
+        if (len(self.working_memory.items()) == 0 or (coordinates.x == 0 and coordinates.y == 0)):
             return coordinates
 
         # We compute based on their X - context importance, and Y - context relevance, 
@@ -102,7 +107,6 @@ class Space:
                 x=coordinates.x - self.memory_space[0,0]['context importance'] - distance,
                 y=coordinates.y - self.memory_space[0,0]['context relevance'] - distance
             )
-
 
     def add_memory(self, attention: str, coordinates: Coordinates) -> None | bool:
         xy: Coordinates = self.compute_attention(coordinates)
@@ -253,6 +257,9 @@ class Gate:
         if not isinstance(new_attention, dict):
             return False
 
+        if not isinstance(new_attention["x"], int or float) and not isinstance(new_attention["y"], int or float):
+            return False
+
         xy: Coordinates = Coordinates(x=new_attention["x"], y=new_attention["y"])
 
         if (new_attention["attention"] == False):
@@ -317,7 +324,7 @@ class Gate:
             if (time_delta_seconds < current_time): 
                 return False
             elif (time_delta_seconds > current_time): 
-                decay_factor = np.exp(1 - decay_rate * time_delta_seconds)
+                decay_factor = np.exp(-decay_rate * time_delta_seconds)
     
             decayed_current_attention = current_attention_decay * decay_factor
             
