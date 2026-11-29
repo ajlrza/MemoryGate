@@ -236,6 +236,9 @@ class Gate:
 
         new_attention = orjson.loads(agent_response.choices[0].message.content)
 
+        if not isinstance(new_attention, dict):
+            return False
+
         xy = Coordinates(x=new_attention["x"], y=new_attention["y"])
 
         if (new_attention["attention"] == False):
@@ -243,25 +246,28 @@ class Gate:
         
         self.push_attention(new_attention, xy)
 
-    def push_attention(self, attention: str, xy: Coordinates) -> None:
+    def push_attention(self, attention: str, xy: Coordinates) -> None | bool:
 
         '''
             Pushing to the attention space is what makes the LLM agent remember what to remember on,
             and rely on for context during roleplays.
         '''
 
-        curr_anchor: DecayedAttention | None = self.attention.get_current_attention()
+        if not isinstance(xy, Coordinates):
+            return False
 
-        if (curr_anchor == None):
+        current_anchor: DecayedAttention | None = self.attention.get_current_attention()
+
+        if (current_anchor == None):
             self.attention.add_memory(attention, xy)
             return
 
         decay = False
 
-        if (curr_anchor.attention_focus['score'][0] > 40):
+        if (current_anchor.attention_focus['score'][0] > 40):
             decay = True
 
-        current_attention_decay: float | None = self.attention_check(curr_anchor.attention_focus['score'][0], self.time, curr_anchor.decay_rate) if decay else None
+        current_attention_decay: float | None = self.attention_check(current_anchor.attention_focus['score'][0], self.time, current_anchor.decay_rate) if decay else None
 
         if (not isinstance(current_attention_decay, float)):
             self.attention.add_memory(attention, xy)
