@@ -110,7 +110,7 @@ class AttentionSpace:
         x = xy.x
         y = xy.y
 
-        if (f"{xy.x},{xy.y}" not in self.current_attention.keys()):
+        if (f"{xy.x},{xy.y}" not in self.working_memory.keys()):
 
             self.working_memory[f"{xy.x},{xy.y}"] = SpaceWorkingMem(
                 ContxtImportance=0,
