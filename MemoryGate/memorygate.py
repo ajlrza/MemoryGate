@@ -1,5 +1,6 @@
 import time, typing, math, orjson
 import numpy as np
+from oai_template import ChatCompletion
 from dataclasses import dataclass
 
 @dataclass(slots=True)
@@ -28,7 +29,6 @@ class SpaceWorkingMemAttn():
 class SpaceStoredWorkingMem():
     Pos: Coords
     Attn: SpaceWorkingMemAttn
-
 
 def attn_mem_adder(mem_dict: dict[str, any], mem_space: np.ndarray, attn_coords: Coords | list[float], attn: str) -> np.ndarray:
 
@@ -223,12 +223,13 @@ class Gate:
         # first row is the attention anchor for the current session
         return list(curr_attn_anchor.items())[0]
 
-    def process(self, agent_response: dict[str, any]) -> None | bool:
+    def process(self, agent_response: ChatCompletion) -> None | bool:
         '''
             The LLM has a system prompt that must determine on its own whether
             to focus on its current response, by outputting a schematic response
         '''
 
+        updated_attn = orjson.loads(agent_response.choices[0].message.content)
         
         self.xy.x = updated_attn["x"]
         self.xy.y = updated_attn["y"]
