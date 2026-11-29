@@ -72,7 +72,7 @@ class AttentionSpace:
     def compute_attention(self, attention_coords: Coords) -> Coords:
 
         if (len(self.working_memory.items()) == 0):
-            return "0,0"
+            return Coords(x=0,y=0)
 
         # We compute based on their X - context importance, and Y - context relevance, 
         # so we assume context importance has a relationship with context relevance
