@@ -33,7 +33,7 @@ def attention_adder(
     x = coordinates.x if isinstance(coordinates, Coordinates) else coordinates[0] if isinstance(coordinates, list) else None
     y = coordinates.y if isinstance(coordinates, Coordinates) else coordinates[1] if isinstance(coordinates, list) else None
 
-    if (x == None or y == None):
+    if (x == None and y == None):
         return memory_space
 
     x_row = int(x)
@@ -71,26 +71,35 @@ class Space:
 
         # We compute based on their X - context importance, and Y - context relevance, 
         # so we assume context importance has a relationship with context relevance
+        
         dot = np.dot([coordinates.x, coordinates.y], [self.memory_space[0,0]['context importance'], self.memory_space[0,0]['context relevance']])
+        
         magnitude_importance = math.sqrt((coordinates.x ** 2) + (coordinates.y ** 2))
         magnitude_relevance = math.sqrt((self.memory_space[0,0]['context importance'] ** 2) + (self.memory_space[0,0]['context relevance'] ** 2))
+        
         similarity = dot / (magnitude_importance * magnitude_relevance)
 
         distance = ((coordinates.x - self.memory_space[0][0]['context importance'])) + ((coordinates.y - self.memory_space[0,0]['context relevance']))
         attention_equation = similarity * distance
 
-        if (attention_equation == 0):
+        if (attention_equation == 0 or attention_equation == 1):
+            
             return coordinates
+
         elif (attention_equation > 1):
+
             return Coordinates(
                 x=coordinates.x - self.memory_space[0,0]['context importance'],
                 y=coordinates.y - self.memory_space[0,0]['context relevance']
                 )
+
         elif (attention_equation < 1):
+            
             return Coordinates(
                 x=coordinates.x - self.memory_space[0,0]['context importance'] - distance,
                 y=coordinates.y - self.memory_space[0,0]['context relevance'] - distance
             )
+
 
     def add_memory(self, attention: str, coordinates: Coordinates) -> None | bool:
         xy: Coordinates = self.compute_attention(coordinates)
@@ -115,7 +124,9 @@ class Space:
 
     def decay_current(self, decayed_attention_score: float) -> None:
 
-        self.working_memory[0, 2] = decayed_attention_score
+        self.memory_space['score'][0] = decayed_attention_score
+        self.working_memory(list(self.working_memory.keys())[0]) = decayed_attention_score
+
         return
 
     def new_short_term_memory(self, attention) -> None:
@@ -239,7 +250,7 @@ class Gate:
         if not isinstance(new_attention, dict):
             return False
 
-        xy = Coordinates(x=new_attention["x"], y=new_attention["y"])
+        xy: Coordinates = Coordinates(x=new_attention["x"], y=new_attention["y"])
 
         if (new_attention["attention"] == False):
             return
