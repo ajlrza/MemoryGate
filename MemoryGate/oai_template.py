@@ -30,7 +30,6 @@ class CompletionUsage:
     prompt_tokens_details: Optional[Dict[str, Any]] = None
     completion_tokens_details: Optional[Dict[str, Any]] = None
 
-
 @dataclass(slots=True)
 class ChatCompletion:
     id: str

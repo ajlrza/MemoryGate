@@ -1,6 +1,6 @@
 import time, typing, math, orjson
 import numpy as np
-from oai_template import ChatCompletion
+from MemoryGate.oai_template import ChatCompletion
 from dataclasses import dataclass
 
 @dataclass(slots=True)
