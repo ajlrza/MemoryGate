@@ -57,7 +57,7 @@ def attn_mem_adder(mem_dict: dict[str, any], mem_space: np.ndarray, attn_coords:
 
 dt = np.dtype([('context importance', 'i4'), ('context relevance', 'i4'), ('score', 'f8'), ('attention', 'U10')])
 
-class AttentionSpace:
+class Space:
     working_memory: dict[str, SpaceWorkingMem]
     memory_space: np.ndarray
     decay: DecayedAttn
@@ -171,18 +171,18 @@ class AttentionSpace:
 
 class Gate:
 
-    attention: AttentionSpace
+    attention: Space
     attention_count: int
-    current_attention: dict[str, SpaceWorkingMem]
+    working_memory: dict[str, SpaceWorkingMem]
     schema: dict[str, any]
     time: float
 
-    __slots__ = ['attention', 'attention_count', 'current_attention', 'schema', 'time']
+    __slots__ = ['attention', 'attention_count', 'working_memory', 'schema', 'time']
      
     def __init__(self):
         
-        self.attention = AttentionSpace()
-        self.current_attention: dict[str, GateWorkingMem] = {}
+        self.attention = Space()
+        self.working_memory: dict[str, GateWorkingMem] = {}
         self.attention_count = 0
         self.time = 0.0
         self.schema = {
@@ -271,18 +271,18 @@ class Gate:
         self.attention.decay_current(curr_attn_decay)
         self.attention.add_memory(attention, xy)
 
-        if (f"{xy.x},{xy.y}" not in self.current_attention.keys()):
+        if (f"{xy.x},{xy.y}" not in self.working_memory.keys()):
 
-            self.current_attention[f"{xy.x},{xy.y}"] = GateWorkingMem(
+            self.working_memory[f"{xy.x},{xy.y}"] = GateWorkingMem(
                 ContxtImportance=0,
                 ContxtRelevance=0,
                 Attn="",
                 Score=0.0
             )
 
-        self.current_attention[f"{xy.x},{xy.y}"].ContxtImportance = xy.x
-        self.current_attention[f"{xy.x},{xy.y}"].ContxtRelevance = xy.y
-        self.current_attention[f"{xy.x},{xy.y}"].Attn = attention
+        self.working_memory[f"{xy.x},{xy.y}"].ContxtImportance = xy.x
+        self.working_memory[f"{xy.x},{xy.y}"].ContxtRelevance = xy.y
+        self.working_memory[f"{xy.x},{xy.y}"].Attn = attention
         self.attention_count += 1
 
         return
