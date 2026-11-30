@@ -1,7 +1,7 @@
 import time, typing, math, orjson
 import numpy as np
 from MemoryGate.oai_template import ChatCompletion
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 @dataclass(slots=True)
 class Coordinates():
@@ -19,6 +19,14 @@ class DictSpace():
     context_relevance: int
     attention: str
     score: int
+
+@dataclass(slots=True)
+class CurrentMemorySpace():
+    current_memory_space: dict[str, DictSpace] = field(default_factory=dict)
+
+@dataclass(slots=True)
+class CurrentMemoryAnchor():
+    current_memory_space_anchor: DictSpace
 
 def attention_adder(
     memory_dict: dict[str, any], 
@@ -202,49 +210,53 @@ class Gate:
         self.dict_memory: dict[str, DictSpace] = {}
         self.attention_count = 0
         self.time = 0.0
-        self.schema = {
-            "type": "object",
-            "properties": {
-                "output": {
-                    "type": "string",
-                    "description": "LLM Roleplay Response"
-                },
-                "attention": {
-                    "type": "boolean",
-                    "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context"
-                }, 
-                "x": {
-                    "type": "number",
-                    "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. X coordinate -> memoryspace"
-                },
-                "y": {
-                    "type": "number",
-                    "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. Y coordinate -> memoryspace"
-                },
-            },
-            "required": ["output", "attention", "x", "y"],
-            "additionalProperties": False,
+        self.format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "attention_update",
+                "description": "Attention to the user's message, its context relevance and importance and based on previous attention.",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "output": {
+                            "type": "string",
+                            "description": "Response to user."
+                        },
+                        "attention": {
+                            "type": "boolean",
+                            "description": "True or False only. Do not capitalize as True/False if outputting raw JSON. Focus on this output or not = context"
+                        }, 
+                        "x": {
+                            "type": "number",
+                            "description": "context importance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. X coordinate -> Memory Space"
+                        },
+                        "y": {
+                            "type": "number",
+                            "description":  "context relevance coordinate. Must be a plain decimal number between 0.00 and 1.00 (e.g., 0.55) and within 0-50. Do not use scientific notation, NaN, or text. Y coordinate -> Memory Space"
+                        },
+                    },
+                    "required": ["output", "attention", "x", "y"],
+                    "additionalProperties": False,
+                }
+            }
         }
 
-    def attach(self, deep_memory: bool = False) -> None | tuple[str, DictSpace] | dict[str, DictSpace]:
+    def attach(self, deep_memory: bool = False) -> None | CurrentMemoryAnchor | CurrentMemorySpace:
 
         self.time: float = time.time()
-        current_attention_anchor: dict[str, DictSpace] = self.attention.get_memory_space_dict()
 
-        if (len(current_attention_anchor.items()) == 0):
+        if (len(self.dict_memory.items()) == 0):
             # If none, gate object should skip adding it to the API schema.
             return None
 
         if (deep_memory):
-            return current_attention_anchor
-
-        # In other methods, computing, I would put the one with most attention score on to the first one via sorting.
-        # But before all that, I'm planning to, per attention computation, the score column for each row would experience
-        # dilution, as they are kept stale or not read much / needed. That's why we had the < 40 thing.
+            return CurrentMemorySpace(current_memory_space = self.dict_memory)
 
         # Return the first row in the 2D array via dictionary,
         # first row is the attention anchor for the current session
-        return list(current_attention_anchor.items())[0]
+
+        return CurrentMemoryAnchor(current_memory_space_anchor = list(self.dict_memory.items())[0])
 
     def process(self, agent_response: ChatCompletion) -> None | bool:
         '''
@@ -288,7 +300,7 @@ class Gate:
         if (current_anchor.attention_focus['score'][0] > 40):
             decay = True
 
-        current_attention_decay: float | None = self.attention_check(current_anchor.attention_focus['score'][0], self.time, current_anchor.decay_rate) if decay else None
+        current_attention_decay: float | None = self.decay_compute(current_anchor.attention_focus['score'][0], self.time, current_anchor.decay_rate) if decay else None
 
         if (not isinstance(current_attention_decay, float)):
             self.attention.add_memory(attention, xy)
@@ -313,7 +325,7 @@ class Gate:
 
         return
 
-    def attention_check(self, current_attention_decay: float, last_timestamp: float, decay_rate: typing.Literal[5, 15]) -> typing.Any | float:
+    def decay_compute(self, current_attention_decay: float, last_timestamp: float, decay_rate: typing.Literal[5, 15]) -> typing.Any | float:
             """
             Applies exponential decay to the working memory based on elapsed time.
             """
