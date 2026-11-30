@@ -29,7 +29,7 @@ class CurrentMemoryAnchor():
     current_memory_space_anchor: DictSpace
 
 def attention_adder(
-    memory_dict: dict[str, any], 
+    memory_dict: dict[str, DictSpace], 
     memory_space: np.ndarray, 
     coordinates: Coordinates | list[float], 
     attention: str
@@ -41,9 +41,33 @@ def attention_adder(
     x = coordinates.x if isinstance(coordinates, Coordinates) else coordinates[0] if isinstance(coordinates, list) else None
     y = coordinates.y if isinstance(coordinates, Coordinates) else coordinates[1] if isinstance(coordinates, list) else None
 
-    if (x == None and y == None):
+    if (x is None and y is None):
         return memory_space
+    elif (x is None or y is None):
+        x = 0 if x is None else x
+        y = 0 if y is None else y
 
+    if (len(memory_space[x]) != 0 and x and type(memory_space["context importance"][x]) != dict):
+
+        # We extract the xy that had this spot first before expanding to dictionary
+        # and inserting new y coordinates under the same x coordinates
+        before_dict_x = memory_space["context importance"][x]
+        before_dict_y = memory_space["context relevance"][x]
+
+        memory_space["context importance"][before_dict_x] = {f"{before_dict_y}": memory_space["context importance"][before_dict_x]}
+        memory_space["context relevance"][before_dict_x] = {f"{before_dict_y}": memory_space["context relevance"][before_dict_x]}
+        memory_space["score"][before_dict_x] = {f"{before_dict_y}": memory_space["score"][before_dict_x]}
+        memory_space["attention"][before_dict_x] = {f"{before_dict_y}": memory_space["attention"][before_dict_x]}
+
+    if (len(memory_space[x]) != 0 and x):
+
+        # Insert the new y coordinates under the same x coordinate
+
+        memory_space["context importance"][x] = {f"{y}": memory_space["context importance"][x]}
+        memory_space["context relevance"][x] = {f"{y}": memory_space["context relevance"][x]}
+        memory_space["score"][x] = {f"{y}": memory_space["score"][x]}
+        memory_space["attention"][x] = {f"{y}": memory_space["attention"][x]}
+        
     x_row = int(x)
     y_col = int(y)
 
@@ -277,7 +301,7 @@ class Gate:
         if (new_attention["attention"] == False):
             return
         
-        self.push_attention(new_attention, xy)
+        self.push_attention(new_attention["attention"], xy)
 
     def push_attention(self, attention: str, xy: Coordinates) -> None | bool:
 
@@ -313,7 +337,7 @@ class Gate:
 
             self.dict_memory[f"{xy.x},{xy.y}"] = DictSpace(
                 context_importance=xy.x,
-                context_relevance=0,
+                context_relevance=xy.y,
                 attention=attention,
                 score=100.0
             )
