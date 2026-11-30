@@ -1,5 +1,7 @@
 import time, typing, math, orjson
 import numpy as np
+from contextlib import contextmanager
+from collections.abc import Generator
 from MemoryGate.oai_template import ChatCompletion
 from dataclasses import dataclass, field
 
@@ -28,12 +30,13 @@ class CurrentMemorySpace():
 class CurrentMemoryAnchor():
     current_memory_space_anchor: DictSpace
 
+@contextmanager
 def attention_adder(
     memory_dict: dict[str, DictSpace], 
     memory_space: np.ndarray, 
     coordinates: Coordinates | list[float], 
     attention: str
-    ) -> np.ndarray:
+    ) -> Generator[tuple[typing.Literal["x"], typing.Literal["y"]], None, None]:
 
     if (len(memory_dict.items()) > 1000):
         return memory_space
@@ -47,29 +50,10 @@ def attention_adder(
         x = 0 if x is None else x
         y = 0 if y is None else y
 
-    if (len(memory_space[x]) != 0 and x and type(memory_space["context importance"][x]) != dict):
-
-        # We extract the xy that had this spot first before expanding to dictionary
-        # and inserting new y coordinates under the same x coordinates
-        before_dict_x = memory_space["context importance"][x]
-        before_dict_y = memory_space["context relevance"][x]
-
-        memory_space["context importance"][before_dict_x] = {f"{before_dict_y}": memory_space["context importance"][before_dict_x]}
-        memory_space["context relevance"][before_dict_x] = {f"{before_dict_y}": memory_space["context relevance"][before_dict_x]}
-        memory_space["score"][before_dict_x] = {f"{before_dict_y}": memory_space["score"][before_dict_x]}
-        memory_space["attention"][before_dict_x] = {f"{before_dict_y}": memory_space["attention"][before_dict_x]}
-
-    if (len(memory_space[x]) != 0 and x):
-
-        # Insert the new y coordinates under the same x coordinate
-
-        memory_space["context importance"][x] = {f"{y}": memory_space["context importance"][x]}
-        memory_space["context relevance"][x] = {f"{y}": memory_space["context relevance"][x]}
-        memory_space["score"][x] = {f"{y}": memory_space["score"][x]}
-        memory_space["attention"][x] = {f"{y}": memory_space["attention"][x]}
-        
     x_row = int(x)
     y_col = int(y)
+
+    yield (x_row, y_col)
 
     if (x > 1000 or y > 1000 & len(memory_dict.items()) < 1000):
 
@@ -87,8 +71,6 @@ def attention_adder(
     memory_space['context relevance'][x_row] = y_col
     memory_space['score'][x_row] = 100
     memory_space['attention'][x_row] = attention
-
-    return memory_space
 
 dt = np.dtype([('context importance', 'i4'), ('context relevance', 'i4'), ('score', 'f8'), ('attention', 'U10')])
 
@@ -143,12 +125,35 @@ class Space:
     def add_memory(self, attention: str, coordinates: Coordinates) -> None | bool:
         xy: Coordinates = self.compute_attention(coordinates)
 
-        self.memory_space = attention_adder(
+        with attention_adder(
             memory_dict=self.working_memory, 
             memory_space=self.memory_space, 
             coordinates=xy, 
             attention=attention
-            )
+        ) as coordinates:
+
+            current_space = self.memory_space
+
+            if (len(current_space[coordinates.x]) != 0 and coordinates.x and type(current_space["context importance"][coordinates.x]) != dict):
+
+                # We extract the xy that had this spot first before expanding to dictionary
+                # and inserting new y coordinates under the same x coordinates
+                before_dict_x = current_space["context importance"][coordinates.x]
+                before_dict_y = current_space["context importance"][coordinates.x]
+
+                current_space["context importance"][before_dict_x] = {f"{before_dict_y}": current_space["context importance"][before_dict_x]}
+                current_space["context relevance"][before_dict_x] = {f"{before_dict_y}": current_space["context relevance"][before_dict_x]}
+                current_space["score"][before_dict_x] = {f"{before_dict_y}": current_space["score"][before_dict_x]}
+                current_space["attention"][before_dict_x] = {f"{before_dict_y}": current_space["attention"][before_dict_x]}
+
+            if (len(current_space)[coordinates.x] != 0 and coordinates.x):
+
+                current_space["context importance"][coordinates.x] = {f"{coordinates.y}": current_space["context importance"][coordinates.x]}
+                current_space["context relevance"][coordinates.x] = {f"{coordinates.y}": current_space["context relevance"][coordinates.x]}
+                current_space["score"][coordinates.x] = {f"{coordinates.y}": current_space["score"][coordinates.x]}
+                current_space["attention"][coordinates.x] = {f"{coordinates.y}": current_space["attention"][coordinates.x]}
+
+            self.memory_space = current_space
 
         if (f"{xy.x},{xy.y}" not in self.working_memory.keys()):
 
